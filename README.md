@@ -7,7 +7,7 @@ The model recognises **36 classes: digits `0-9` and uppercase letters `A-Z`**.
 EMNIST Letters merges uppercase and lowercase handwriting into one class per
 letter, so the output is always uppercase.
 
-## Results (measured on this machine)
+## Results (measured on this machine):
 
 <!-- METRICS -->
 
