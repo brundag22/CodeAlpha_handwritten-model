@@ -137,18 +137,15 @@ def _hog(canvas: np.ndarray) -> np.ndarray:
     bin_idx = np.minimum((angle / np.pi * HOG_BINS).astype(int), HOG_BINS - 1)
 
     cell = CANVAS // HOG_CELLS
-    hist = np.zeros((HOG_CELLS, HOG_CELLS, HOG_BINS), dtype=np.float32)
-    for row in range(HOG_CELLS):
-        for col in range(HOG_CELLS):
-            mag_cell = magnitude[
-                row * cell : (row + 1) * cell, col * cell : (col + 1) * cell
-            ].ravel()
-            bin_cell = bin_idx[
-                row * cell : (row + 1) * cell, col * cell : (col + 1) * cell
-            ].ravel()
-            hist[row, col] = np.bincount(
-                bin_cell, weights=mag_cell, minlength=HOG_BINS
-            )[:HOG_BINS]
+    rows = np.arange(CANVAS) // cell
+    cols = np.arange(CANVAS) // cell
+    cell_index = rows[:, None] * HOG_CELLS + cols[None, :]
+    flat_index = (cell_index * HOG_BINS + bin_idx).ravel()
+    hist = np.bincount(
+        flat_index,
+        weights=magnitude.ravel(),
+        minlength=HOG_CELLS * HOG_CELLS * HOG_BINS,
+    ).reshape(HOG_CELLS, HOG_CELLS, HOG_BINS)
 
     norm = np.sqrt((hist**2).sum(axis=2, keepdims=True) + 1e-6)
     return (hist / norm).ravel()
