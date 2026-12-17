@@ -79,9 +79,7 @@ py -m uvicorn backend.app:app --host 127.0.0.1 --port 8001
 The Vite dev server proxies `/api` to `http://127.0.0.1:8001`.
 
 ```powershell
-cd frontend
-npm install
-npm run dev
+cd frontend; npm install; npm run dev
 ```
 
 Then open http://127.0.0.1:5173, draw a digit (or upload an image) and press
