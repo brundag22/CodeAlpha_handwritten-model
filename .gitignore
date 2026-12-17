@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Data (keep the folder, ignore downloaded datasets)
+data/raw/*
+!data/raw/.gitkeep
+
+# Model artifacts and generated samples
+models/*.joblib
+models/*.json
+models/samples/
+
+# Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
