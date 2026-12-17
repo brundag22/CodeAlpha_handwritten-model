@@ -132,6 +132,27 @@ def model_factories() -> dict[str, Callable[[], Pipeline]]:
     }
 
 
+def build_final_model(name: str):
+    """Return a fresh final model that can emit probabilities.
+
+    ``SVC(probability=True)`` is deprecated in scikit-learn 1.10, so SVC is
+    wrapped in ``CalibratedClassifierCV`` instead.  The scaler lives inside the
+    calibrated estimator, so each calibration fold is fitted independently.
+    """
+    if name == "svc":
+        return CalibratedClassifierCV(
+            Pipeline(
+                [
+                    ("scale", StandardScaler()),
+                    ("clf", SVC(C=5.0, gamma="scale", random_state=RANDOM_STATE)),
+                ]
+            ),
+            cv=3,
+            ensemble=False,
+        )
+    return model_factories()[name]()
+
+
 def cross_validate(
     canvases: np.ndarray,
     labels: np.ndarray,
@@ -241,22 +262,7 @@ def main() -> int:
     print(f"\nSelected model by CV macro-F1: {best_name}")
 
     # Rebuild the chosen model, enabling probability output for serving.
-    if best_name == "svc":
-        # SVC(probability=True) is deprecated in this scikit-learn version.
-        # Calibrate a scaled SVC instead; scaling stays inside each calibration
-        # fold so no information leaks.
-        final_model = CalibratedClassifierCV(
-            Pipeline(
-                [
-                    ("scale", StandardScaler()),
-                    ("clf", SVC(C=5.0, gamma="scale", random_state=RANDOM_STATE)),
-                ]
-            ),
-            cv=3,
-            ensemble=False,
-        )
-    else:
-        final_model = model_factories()[best_name]()
+    final_model = build_final_model(best_name)
 
     fit_started = time.perf_counter()
     final_model.fit(X_train, y_train)

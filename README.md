@@ -137,11 +137,13 @@ when the file field is missing.
 
 ## Limitations
 
-- Digits `0-9` only. Letters need EMNIST data in `data/raw/`; the EMNIST code
-  path could not be exercised because no EMNIST files were available.
+- The shipped model is digits `0-9` only. The EMNIST letters loader is verified
+  against the real EMNIST letters IDX files (not committed) and synthetic IDX
+  tests; a letters model was not trained for this release.
 - CV uses 8,000 of 60,000 training images for speed; the final fit uses all
-  60,000.
+  60,000. Full-data CV was not run: measured fold times project to roughly
+  1.5-2 hours, mostly SVC. Raise it with `py train.py --cv-samples N`.
 - The 90-second training target was missed (318.7 s).
 - Verified on Windows (win32) with Python 3.14.5: the CLI, tests, both servers,
-  and uploads through the Vite proxy. Actual mouse drawing in a real browser
-  and the optional EMNIST letters path were not verified.
+  uploads through the Vite proxy, and drawing + prediction in Chromium via the
+  in-app browser.
