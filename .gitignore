@@ -14,10 +14,8 @@ data/raw/*
 !data/raw/.gitkeep
 data/cache/
 
-# Model artifacts and generated samples
-models/*.joblib
-models/*.json
-models/samples/
+# Model artifacts are small (checked against GitHub's 100 MB limit) and are
+# committed so the app works after a clone.  Generated sample images are kept.
 
 # Frontend
 node_modules/

@@ -16,6 +16,7 @@ from typing import Callable
 
 import joblib
 import numpy as np
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
 from sklearn.model_selection import StratifiedKFold, train_test_split
@@ -240,9 +241,22 @@ def main() -> int:
     print(f"\nSelected model by CV macro-F1: {best_name}")
 
     # Rebuild the chosen model, enabling probability output for serving.
-    final_model = model_factories()[best_name]()
     if best_name == "svc":
-        final_model.set_params(clf=SVC(C=5.0, gamma="scale", probability=True, random_state=RANDOM_STATE))
+        # SVC(probability=True) is deprecated in this scikit-learn version.
+        # Calibrate a scaled SVC instead; scaling stays inside each calibration
+        # fold so no information leaks.
+        final_model = CalibratedClassifierCV(
+            Pipeline(
+                [
+                    ("scale", StandardScaler()),
+                    ("clf", SVC(C=5.0, gamma="scale", random_state=RANDOM_STATE)),
+                ]
+            ),
+            cv=3,
+            ensemble=False,
+        )
+    else:
+        final_model = model_factories()[best_name]()
 
     fit_started = time.perf_counter()
     final_model.fit(X_train, y_train)
