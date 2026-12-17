@@ -16,6 +16,7 @@ from typing import Callable
 
 import joblib
 import numpy as np
+from PIL import Image
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
@@ -26,20 +27,32 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
 from data_loader import RAW_DIR, Dataset, load_dataset
-from image_features import FEATURE_SIZE, extract_features
+from image_features import FEATURE_SIZE, extract_features, normalise_digit
 
 ROOT = Path(__file__).resolve().parent
 MODELS_DIR = ROOT / "models"
 CACHE_DIR = ROOT / "data" / "cache"
-FEATURE_VERSION = 1
+FEATURE_VERSION = 2
 RANDOM_STATE = 42
 TARGET_TRAIN_SECONDS = 90
 TARGET_ACCURACY = (0.96, 0.98)
 GITHUB_FILE_LIMIT_MB = 100
 
 
+def normalise_canvases(canvases: np.ndarray) -> np.ndarray:
+    """Apply the exact serving preprocessing to ``(n, 28, 28)`` images.
+
+    The backend normalises every upload with ``image_features.normalise_digit``;
+    training on the same representation keeps train and serve distributions in
+    sync.
+    """
+    return np.stack(
+        [normalise_digit(Image.fromarray(image)) for image in canvases]
+    ).astype(np.float32)
+
+
 def features_for(canvases: np.ndarray) -> np.ndarray:
-    """Extract features for an ``(n, 28, 28)`` uint8/float array."""
+    """Extract features for already-normalised ``(n, 28, 28)`` canvases."""
     return np.stack([extract_features(canvas) for canvas in canvases]).astype(np.float32)
 
 
@@ -68,9 +81,9 @@ def load_features(dataset: Dataset, refresh: bool = False) -> tuple[np.ndarray, 
             return cached["X_train"], cached["y_train"], cached["X_test"], cached["y_test"]
 
     started = time.perf_counter()
-    print(f"Extracting features for {dataset.num_train + dataset.num_test} images...")
-    X_train = features_for(dataset.train_images)
-    X_test = features_for(dataset.test_images)
+    print(f"Normalising and extracting features for {dataset.num_train + dataset.num_test} images...")
+    X_train = features_for(normalise_canvases(dataset.train_images))
+    X_test = features_for(normalise_canvases(dataset.test_images))
     print(f"Feature extraction took {time.perf_counter() - started:.1f}s")
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -96,9 +109,14 @@ def augment_canvases(
     return np.concatenate(augmented), np.concatenate(augmented_labels)
 
 
-def model_factories() -> dict[str, Callable[[], Pipeline]]:
-    """Candidate models, all wrapped in a scaler fitted per training fold."""
-    return {
+def model_factories(include_svc: bool = True) -> dict[str, Callable[[], Pipeline]]:
+    """Candidate models, all wrapped in a scaler fitted per training fold.
+
+    SVC is excluded for many-class problems: a 36-class SVC stores one support
+    vector set per class pair, so the artifact would be gigabytes, far above
+    GitHub's 100 MB limit.
+    """
+    factories = {
         "logistic_regression": lambda: Pipeline(
             [
                 ("scale", StandardScaler()),
@@ -120,16 +138,18 @@ def model_factories() -> dict[str, Callable[[], Pipeline]]:
                 ),
             ]
         ),
+    }
+    if include_svc:
         # SVC(probability=True) is deprecated in the installed scikit-learn (the
         # warning fires at fit time), so CV ranks the plain decision function and
         # the final model is calibrated with CalibratedClassifierCV if SVC wins.
-        "svc": lambda: Pipeline(
+        factories["svc"] = lambda: Pipeline(
             [
                 ("scale", StandardScaler()),
                 ("clf", SVC(C=5.0, gamma="scale", random_state=RANDOM_STATE)),
             ]
-        ),
-    }
+        )
+    return factories
 
 
 def build_final_model(name: str):
@@ -159,6 +179,7 @@ def cross_validate(
     cv_samples: int = 8000,
     folds: int = 3,
     augmentation_copies: int = 1,
+    include_svc: bool = True,
 ) -> dict[str, dict]:
     """Rank models by mean macro-F1 across stratified folds."""
     if cv_samples < len(labels):
@@ -172,10 +193,13 @@ def cross_validate(
     else:
         subset, subset_labels = canvases, labels
 
+    # Same preprocessing as the backend, then augmentation only on training folds.
+    subset = normalise_canvases(subset)
+
     print(f"Cross-validating on {len(subset_labels)} training samples with {folds} folds")
     base_features = features_for(subset)
     splitter = StratifiedKFold(n_splits=folds, shuffle=True, random_state=RANDOM_STATE)
-    factories = model_factories()
+    factories = model_factories(include_svc=include_svc)
     scores: dict[str, list[float]] = {name: [] for name in factories}
 
     for fold, (train_idx, val_idx) in enumerate(splitter.split(base_features, subset_labels), start=1):
@@ -217,9 +241,11 @@ def save_samples(
 
     rng = np.random.default_rng(seed)
     indices = rng.choice(dataset.num_test, size=min(count, dataset.num_test), replace=False)
-    predictions = model.predict(features_for(dataset.test_images[indices]))
+    predictions = model.predict(features_for(normalise_canvases(dataset.test_images[indices])))
     directory = MODELS_DIR / "samples"
     directory.mkdir(parents=True, exist_ok=True)
+    for existing in directory.glob("*.png"):
+        existing.unlink()
 
     saved = []
     for index, prediction in zip(indices, predictions):
@@ -249,6 +275,13 @@ def main() -> int:
 
     X_train, y_train, X_test, y_test = load_features(dataset, refresh=args.refresh_features)
 
+    include_svc = len(dataset.class_names) <= 10
+    if not include_svc:
+        print(
+            "SVC excluded from candidates: a 36-class SVC artifact would be gigabytes, "
+            "far above GitHub's 100 MB file limit."
+        )
+
     cv_started = time.perf_counter()
     cv_summary = cross_validate(
         dataset.train_images,
@@ -256,6 +289,7 @@ def main() -> int:
         cv_samples=args.cv_samples,
         folds=args.folds,
         augmentation_copies=args.augmentation_copies,
+        include_svc=include_svc,
     )
     cv_seconds = time.perf_counter() - cv_started
     best_name = max(cv_summary, key=lambda name: cv_summary[name]["mean"])
@@ -317,10 +351,14 @@ def main() -> int:
     print(f"Total training time: {total_seconds:.1f}s (target: <= {TARGET_TRAIN_SECONDS}s)")
     if total_seconds > TARGET_TRAIN_SECONDS:
         print(f"NOTE: the {TARGET_TRAIN_SECONDS}s target was MISSED by {total_seconds - TARGET_TRAIN_SECONDS:.1f}s.")
-    low, high = TARGET_ACCURACY
-    print(f"Test accuracy: {accuracy:.4f} (target range {low:.0%}-{high:.0%})")
-    if not low <= accuracy <= high:
-        print("NOTE: test accuracy is outside the target range; the model still beats chance by a wide margin.")
+    print(f"Test accuracy: {accuracy:.4f}")
+    if len(dataset.class_names) == 10:
+        low, high = TARGET_ACCURACY
+        print(f"Digit-task target range: {low:.0%}-{high:.0%}")
+        if not low <= accuracy <= high:
+            print("NOTE: test accuracy is outside the target range; the model still beats chance by a wide margin.")
+    else:
+        print("The 96-98% target was defined for the 10-digit task; this multiclass result is reported as measured.")
     return 0
 
 

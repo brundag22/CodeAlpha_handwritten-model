@@ -10,7 +10,7 @@ import joblib
 import numpy as np
 import pytest
 
-from data_loader import DIGIT_CLASSES, load_mnist
+from data_loader import load_mnist
 from image_features import extract_features
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,9 +31,11 @@ def test_artifact_is_small_enough_for_github():
 
 
 def test_artifact_loads_and_predicts(payload):
-    assert payload["classes"] == list(DIGIT_CLASSES)
+    classes = payload["classes"]
+    assert isinstance(classes, list) and len(classes) in {10, 36}
+    assert all(isinstance(label, str) for label in classes)
     assert payload["feature_version"] == 1
-    assert 0.9 <= payload["test_accuracy"] <= 1.0
+    assert 0.8 <= payload["test_accuracy"] <= 1.0
 
     dataset = load_mnist()
     features = np.stack([extract_features(image) for image in dataset.test_images[:20]])
@@ -43,9 +45,9 @@ def test_artifact_loads_and_predicts(payload):
     probabilities = model.predict_proba(features)
 
     assert predictions.shape == (20,)
-    assert set(np.unique(predictions)) <= set(range(10))
-    assert probabilities.shape == (20, 10)
+    assert set(np.unique(predictions)) <= set(range(len(classes)))
+    assert probabilities.shape == (20, len(classes))
     assert np.allclose(probabilities.sum(axis=1), 1.0, atol=1e-5)
     # Loose sanity bound, not an accuracy claim.
     correct = predictions == dataset.test_labels[:20]
-    assert correct.mean() >= 0.8
+    assert correct.mean() >= 0.7

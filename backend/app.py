@@ -48,8 +48,8 @@ def create_app(model_path: Path | None = None) -> FastAPI:
         yield
 
     app = FastAPI(
-        title="Handwritten Digit Recognition",
-        description="MNIST digits 0-9. Letters require an EMNIST-trained model.",
+        title="Handwritten Character Recognition",
+        description="Handwritten digits 0-9 and uppercase letters A-Z (MNIST + EMNIST).",
         lifespan=lifespan,
     )
     app.add_middleware(

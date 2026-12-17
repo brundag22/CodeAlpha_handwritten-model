@@ -128,10 +128,14 @@ export default function App() {
   return (
     <main className="page">
       <header>
-        <h1>Handwritten Digit Recognition</h1>
+        <h1>Handwritten Character Recognition</h1>
         <p className="subtitle">
-          Draw a digit or upload an image. Recognises digits 0-9 only (MNIST); letters need an
-          EMNIST-trained model with data in <code>data/raw/</code>.
+          Draw a character or upload an image.{' '}
+          {info
+            ? info.digits_only
+              ? 'Recognises digits 0-9 only (MNIST).'
+              : 'Recognises digits 0-9 and uppercase letters A-Z (MNIST + EMNIST).'
+            : 'Digits 0-9 and uppercase letters A-Z when the letters model is loaded.'}
         </p>
       </header>
 
@@ -195,8 +199,8 @@ export default function App() {
         {info ? (
           <span>
             Model: <strong>{info.model}</strong> · held-out test accuracy{' '}
-            <strong>{(info.test_accuracy * 100).toFixed(2)}%</strong> · classes{' '}
-            {info.classes.join(', ')}
+            <strong>{(info.test_accuracy * 100).toFixed(2)}%</strong> ·{' '}
+            {info.classes.length} classes
           </span>
         ) : (
           <span>Backend not reachable. Start it with: uvicorn backend.app:app --port 8001</span>

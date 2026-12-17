@@ -52,31 +52,33 @@ def test_info(client):
     assert response.status_code == 200
     body = response.json()
     assert body["model"] in {"mlp", "svc", "logistic_regression"}
-    assert body["digits_only"] is True
-    assert len(body["classes"]) == 10
-    assert 0.9 <= body["test_accuracy"] <= 1.0
+    assert len(body["classes"]) in {10, 36}
+    assert body["digits_only"] == (len(body["classes"]) == 10)
+    assert 0.7 <= body["test_accuracy"] <= 1.0
 
 
 def test_predict_digit(client):
+    classes = client.get("/info").json()["classes"]
     response = client.post(
         "/predict", files={"file": ("digit.png", png_bytes(digit_image()), "image/png")}
     )
     assert response.status_code == 200
     body = response.json()
-    assert body["label"] in [str(d) for d in range(10)]
+    assert body["label"] in classes
     assert 0.0 <= body["confidence"] <= 1.0
-    assert len(body["probabilities"]) == 10
+    assert set(body["probabilities"]) == set(classes)
     assert abs(sum(body["probabilities"].values()) - 1.0) < 1e-5
     assert body["model"] in {"mlp", "svc", "logistic_regression"}
 
 
 def test_predict_transparent_png(client):
+    classes = client.get("/info").json()["classes"]
     response = client.post(
         "/predict",
         files={"file": ("transparent.png", png_bytes(transparent_digit()), "image/png")},
     )
     assert response.status_code == 200
-    assert response.json()["label"] in [str(d) for d in range(10)]
+    assert response.json()["label"] in classes
 
 
 def test_predict_inverted_colors(client):

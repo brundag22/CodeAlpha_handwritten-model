@@ -5,7 +5,7 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 
-from train import augment_canvases, build_final_model
+from train import augment_canvases, build_final_model, model_factories
 
 
 def synthetic_data(per_class: int = 12, seed: int = 0):
@@ -28,6 +28,13 @@ def test_svc_final_model_is_calibrated_and_predicts_probabilities():
     assert probabilities.shape == (len(y), 3)
     assert np.allclose(probabilities.sum(axis=1), 1.0)
     assert model.predict(X).shape == (len(y),)
+
+
+def test_svc_is_excluded_for_many_class_problems():
+    assert "svc" in model_factories(include_svc=True)
+    letters = model_factories(include_svc=False)
+    assert "svc" not in letters
+    assert {"mlp", "logistic_regression"} <= set(letters)
 
 
 def test_mlp_final_model_disables_early_stopping():
